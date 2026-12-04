@@ -6,7 +6,7 @@ from fastapi.responses import FileResponse
 from fastapi.staticfiles import StaticFiles
 import pymysql
 
-from database import database_ready, find_events, workshops_with_devices
+from database import database_ready, factory_overview, find_events, workshops_with_devices
 from protocol import CODE, utc_datetime
 
 app = FastAPI(title="Factory Environment Monitor API", version="0.1.0")
@@ -57,5 +57,13 @@ def events(
 def workshops():
     try:
         return {"items": workshops_with_devices()}
+    except (pymysql.MySQLError, KeyError):
+        raise HTTPException(503, "database unavailable") from None
+
+
+@app.get("/api/v1/overview")
+def overview():
+    try:
+        return {"items": factory_overview()}
     except (pymysql.MySQLError, KeyError):
         raise HTTPException(503, "database unavailable") from None

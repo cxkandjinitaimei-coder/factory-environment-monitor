@@ -15,9 +15,13 @@
     </div>
   </header>
   <main class="shell">
+    <section class="overview" aria-labelledby="factory-title">
+      <div class="section-heading"><h2 id="factory-title">工厂总览</h2><span id="factory-count"></span></div>
+      <div id="factory-grid" class="factory-grid"></div>
+    </section>
     <section class="controls" aria-label="筛选">
       <label>车间<select id="workshop"></select></label>
-      <label>终端<select id="device"></select></label>
+      <label>测点<select id="device"></select></label>
       <label>时间范围<select id="period">
         <option value="1">最近 1 小时</option>
         <option value="6">最近 6 小时</option>
@@ -31,6 +35,11 @@
       <button type="button" id="refresh">刷新</button>
     </section>
     <p id="feedback" class="feedback" aria-live="polite"></p>
+    <section class="points" aria-labelledby="point-title">
+      <div class="section-heading"><h2 id="point-title">车间测点</h2><span id="point-count"></span></div>
+      <div id="point-grid" class="point-grid"></div>
+    </section>
+    <div class="section-heading trend-heading"><h2 id="trend-title">环境趋势</h2></div>
     <section class="metrics" aria-label="环境数据">
       <article class="panel metric"><h2>温度</h2><div class="reading"><strong id="temp">—</strong><span>°C</span></div><canvas id="chart-temp" role="img" aria-label="温度趋势"></canvas></article>
       <article class="panel metric"><h2>湿度</h2><div class="reading"><strong id="humidity">—</strong><span>%RH</span></div><canvas id="chart-humidity" role="img" aria-label="湿度趋势"></canvas></article>
@@ -38,12 +47,12 @@
     </section>
     <section class="event-layout" aria-label="事件记录">
       <article class="panel listing">
-        <div class="listing-head"><h2>烟感</h2><span id="smoke-state" class="tag">待上报</span></div>
-        <div class="scroller"><table><thead><tr><th>时间</th><th>终端</th><th>状态</th></tr></thead><tbody id="smoke-log"></tbody></table></div>
+        <div class="listing-head"><h2>车间烟感</h2><span id="smoke-state" class="tag">待上报</span></div>
+        <div class="scroller"><table><thead><tr><th>时间</th><th>测点</th><th>状态</th></tr></thead><tbody id="smoke-log"></tbody></table></div>
       </article>
       <article class="panel listing">
-        <div class="listing-head"><h2>人员出入</h2></div>
-        <div class="scroller"><table><thead><tr><th>时间</th><th>终端</th><th>工牌</th><th>方向</th></tr></thead><tbody id="access-log"></tbody></table></div>
+        <div class="listing-head"><h2>车间人员出入</h2></div>
+        <div class="scroller"><table><thead><tr><th>时间</th><th>门禁</th><th>工牌</th><th>方向</th></tr></thead><tbody id="access-log"></tbody></table></div>
       </article>
     </section>
   </main>

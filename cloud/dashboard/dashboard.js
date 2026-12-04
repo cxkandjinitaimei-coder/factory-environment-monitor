@@ -27,17 +27,144 @@ function option(select, value, title) {
 
 function selectWorkshop() {
   const device = element("device");
+  const selected = device.value;
   device.replaceChildren();
-  const current = workshops.find(item => item.code === element("workshop").value);
-  for (const id of current?.devices ?? []) option(device, id, id);
+  const points = selectedWorkshop()?.points.filter(point => point.role !== "gate") ?? [];
+  option(device, "", "全部测点");
+  for (const point of points) option(device, point.device_id, point.name);
+  if (points.some(point => point.device_id === selected)) device.value = selected;
 }
 
-async function listWorkshops() {
-  workshops = (await get("/api/v1/workshops")).items;
+function selectedWorkshop() {
+  return workshops.find(item => item.code === element("workshop").value);
+}
+
+function updateWorkshops(items) {
+  const inventory = workshop => [workshop.code, workshop.name, ...workshop.points.map(point => point.device_id)];
+  const changed = JSON.stringify(workshops.map(inventory)) !== JSON.stringify(items.map(inventory));
+  workshops = items;
+  if (!changed) return;
   const select = element("workshop");
+  const selected = select.value;
   select.replaceChildren();
   workshops.forEach(item => option(select, item.code, item.name));
+  if (workshops.some(item => item.code === selected)) select.value = selected;
   selectWorkshop();
+}
+
+function addText(parent, text, style) {
+  const node = document.createElement("span");
+  if (style) node.className = style;
+  node.textContent = text;
+  parent.append(node);
+  return node;
+}
+
+function formatValue(value) {
+  return Number.isFinite(value) ? (value / 1000).toFixed(1) : "—";
+}
+
+function restoreCardFocus(container, property) {
+  const selected = document.activeElement?.dataset[property];
+  return () => {
+    if (selected) {
+      [...container.querySelectorAll("button")].find(button => button.dataset[property] === selected)
+        ?.focus({ preventScroll: true });
+    }
+  };
+}
+
+function renderFactory() {
+  const grid = element("factory-grid");
+  const restore = restoreCardFocus(grid, "workshop");
+  grid.replaceChildren();
+  const sites = workshops.filter(workshop => workshop.simulated);
+  const count = sites.reduce((total, workshop) => total + workshop.points.filter(point => point.role === "sensor").length, 0);
+  element("factory-count").textContent = sites.length
+    ? `${sites.length} 个仿真车间 · ${count} 个环境测点`
+    : `${workshops.length} 个车间`;
+  for (const workshop of workshops) {
+    const button = document.createElement("button");
+    button.type = "button";
+    button.className = "shop-card";
+    button.dataset.workshop = workshop.code;
+    button.setAttribute("aria-pressed", String(workshop.code === element("workshop").value));
+    addText(button, workshop.name, "card-name");
+    const sensors = workshop.points.filter(point => point.role !== "gate");
+    const gates = workshop.points.length - sensors.length;
+    const alarms = sensors.filter(point => point.smoke_active === true).length;
+    const counts = `${sensors.length} 个测点${gates ? ` · ${gates} 处门禁` : ""}`;
+    addText(button, counts, "card-detail");
+    if (alarms) addText(button, `${alarms} 个烟感告警`, "card-detail card-alarm");
+    grid.append(button);
+  }
+  restore();
+}
+
+function renderPoints(workshop) {
+  const grid = element("point-grid");
+  const restore = restoreCardFocus(grid, "device");
+  grid.replaceChildren();
+  element("point-title").textContent = `${workshop.name}测点`;
+  element("point-count").textContent = workshop.simulated
+    ? "每个环境测点包含温湿度、粉尘、烟感"
+    : "";
+  for (const point of workshop.points) {
+    const gate = point.role === "gate";
+    const card = document.createElement(gate ? "article" : "button");
+    card.className = "point-card";
+    if (!gate) {
+      card.type = "button";
+      card.dataset.device = point.device_id;
+      card.setAttribute("aria-pressed", String(point.device_id === element("device").value));
+    }
+    addText(card, point.name, "card-name");
+    if (gate) {
+      const movement = point.direction === "in" ? "进入" : "离开";
+      addText(card, point.access_at ? `${point.card_id} · ${movement}` : "暂无刷卡", "card-detail");
+      if (point.access_at) addText(card, dateTime.format(new Date(point.access_at)), "card-detail");
+    } else {
+      const readings = document.createElement("div");
+      readings.className = "point-numbers";
+      const values = [[point.temp_mc, "°C 温度"], [point.rh_mpercent, "%RH 湿度"],
+                      [point.dust_mug_m3, "µg/m³ 粉尘"]];
+      for (const [value, unit] of values) {
+        const group = document.createElement("span");
+        const number = document.createElement("strong");
+        const hint = document.createElement("small");
+        number.textContent = formatValue(value);
+        hint.textContent = unit;
+        group.append(number, hint);
+        readings.append(group);
+      }
+      card.append(readings);
+      const smoke = point.smoke_active === true ? "烟感告警" :
+        point.smoke_active === false ? "烟感正常" : "烟感待上报";
+      const sample = point.sample_at ? clock.format(new Date(point.sample_at)) : "环境待上报";
+      addText(card, `${smoke} · ${sample}`, "card-detail" + (point.smoke_active ? " card-alarm" : ""));
+    }
+    grid.append(card);
+  }
+  restore();
+}
+
+function averageSamples(samples) {
+  const buckets = new Map();
+  // 一个测点在同一时间桶内只取最后一条，避免上报频率影响均值权重。
+  for (const row of samples) {
+    const time = Math.floor(Date.parse(row.event_at) / 10000);
+    if (!buckets.has(time)) buckets.set(time, new Map());
+    buckets.get(time).set(row.device_id, row);
+  }
+  return [...buckets.values()].map(devices => {
+    const rows = [...devices.values()];
+    const combined = { event_at: rows[rows.length - 1].event_at };
+    for (const { key } of fields) {
+      const values = rows.map(row => row[key]).filter(Number.isFinite);
+      combined[key] = values.length ? values.reduce((sum, value) => sum + value, 0) / values.length : null;
+    }
+    return combined;
+  });
 }
 
 function timeRange() {
@@ -122,7 +249,7 @@ function drawCharts() {
   const { items, start, end } = series;
   fields.forEach(field => {
     const latest = items[items.length - 1]?.[field.key];
-    element(field.value).textContent = Number.isFinite(latest) ? (latest / 1000).toFixed(1) : "—";
+    element(field.value).textContent = formatValue(latest);
     const points = items.map(row => ({
       time: new Date(row.event_at),
       value: Number.isFinite(row[field.key]) ? row[field.key] / 1000 : null,
@@ -134,28 +261,40 @@ function drawCharts() {
 async function refresh() {
   const request = ++requestNumber;
   try {
-    if (!workshops.length) await listWorkshops();
-    const workshop = element("workshop").value;
+    const overview = await get("/api/v1/overview");
+    if (request !== requestNumber) return;
+    updateWorkshops(overview.items);
+    const workshop = selectedWorkshop();
+    if (!workshop) throw Error("暂无已登记车间");
+    renderFactory();
+    renderPoints(workshop);
     const device = element("device").value;
-    if (!workshop || !device) throw Error("暂无已登记终端");
     const [start, end] = timeRange();
-    const base = `/api/v1/workshops/${encodeURIComponent(workshop)}/events`;
-    const query = (kind, limit) => get(`${base}?${new URLSearchParams({
-      kind, limit, device_id: device, start: start.toISOString(), end: end.toISOString(), order: "desc",
-    })}`);
+    const base = `/api/v1/workshops/${encodeURIComponent(workshop.code)}/events`;
+    const query = (kind, limit) => {
+      const params = new URLSearchParams({
+        kind, limit, start: start.toISOString(), end: end.toISOString(), order: "desc",
+      });
+      if (device && kind === "environment") params.set("device_id", device);
+      return get(`${base}?${params}`);
+    };
     const [environment, smoke, access] = await Promise.all([
       query("environment", 1000), query("smoke", 25), query("access", 25),
     ]);
     if (request !== requestNumber) return;
-    series = { items: [...environment.items].reverse(), start, end };
+    const data = [...environment.items].reverse();
+    series = { items: device ? data : averageSamples(data), start, end };
+    const pointName = id => workshop.points.find(point => point.device_id === id)?.name ?? id;
+    element("trend-title").textContent = device ? `${pointName(device)} · 环境趋势` : "环境趋势 · 测点均值";
     drawCharts();
     const when = row => dateTime.format(new Date(row.event_at));
-    rows("smoke-log", smoke.items.map(row => [when(row), row.device_id, row.active ? "告警" : "正常"]), 3);
-    rows("access-log", access.items.map(row => [when(row), row.device_id, row.card, row.direction === "in" ? "进入" : "离开"]), 4);
+    rows("smoke-log", smoke.items.map(row => [when(row), pointName(row.device_id), row.active ? "告警" : "正常"]), 3);
+    rows("access-log", access.items.map(row => [when(row), pointName(row.device_id), row.card, row.direction === "in" ? "进入" : "离开"]), 4);
     const smokeState = element("smoke-state");
-    const latest = smoke.items[0];
-    smokeState.className = "tag" + (latest ? (latest.active ? " alarm" : " normal") : "");
-    smokeState.textContent = latest ? (latest.active ? "最近事件为告警" : "最近事件为正常") : "所选时段无记录";
+    const alarms = workshop.points.filter(point => point.smoke_active === true).length;
+    const reported = workshop.points.some(point => point.smoke_active === false);
+    smokeState.className = "tag" + (alarms ? " alarm" : reported ? " normal" : "");
+    smokeState.textContent = alarms ? `当前 ${alarms} 点告警` : reported ? "当前无告警" : "待上报";
     status("查询服务已连接", "ok");
     const sample = environment.items[0];
     const updated = sample ? `最近采样 ${when(sample)}${sample.time_source === "received" ? "（接收时间）" : ""}` : "所选时段暂无环境记录";
@@ -180,6 +319,21 @@ function updateCustom() {
 }
 
 element("workshop").addEventListener("change", () => { selectWorkshop(); refresh(); });
+element("factory-grid").addEventListener("click", event => {
+  const card = event.target.closest("button[data-workshop]");
+  if (card) {
+    element("workshop").value = card.dataset.workshop;
+    selectWorkshop();
+    refresh();
+  }
+});
+element("point-grid").addEventListener("click", event => {
+  const card = event.target.closest("button[data-device]");
+  if (card) {
+    element("device").value = card.dataset.device;
+    refresh();
+  }
+});
 element("device").addEventListener("change", refresh);
 element("period").addEventListener("change", () => { updateCustom(); refresh(); });
 element("refresh").addEventListener("click", refresh);

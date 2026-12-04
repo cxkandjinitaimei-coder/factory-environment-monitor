@@ -64,3 +64,11 @@ GET /api/v1/workshops/workshop-01/events?kind=environment&start=2026-12-04T00:00
 ```
 
 `kind` 可选 `environment`、`smoke` 或 `access`。可加 `device_id` 和 `limit`。查询时间窗口含起点、不含终点，结果按事件时间升序排列，并用 `time_source` 标记设备时间或接收时间。结果超出条数限制时，缩小时间窗口继续查询。
+
+## Windows 整厂仿真
+
+双击 `start-simulator.cmd` 启动本机服务和模拟器，并打开上位机。工厂总览含 4 个仿真车间、12 个环境测点与 4 处门禁。每个环境测点生成独立的温湿度、粉尘和烟感，门禁按车间记录人员进入和离开。仿真台账使用 `sim-` 前缀，名字标注为「仿真」。数据按实物相同 Topic 和 JSON 格式，通过本机 MQTT 送到 MySQL。
+
+运行过程包含交接班、生产升温、颗粒物波动、排风降尘、局部烟感告警及恢复。每 8 秒上报一轮环境，浏览器默认每 5 秒刷新。点击车间卡片看所有测点，点击测点卡片看单点趋势。环境的「全部测点」按 10 秒分桶计算有效测点均值。默认运行 120 分钟，运行窗口内按 Ctrl+C 或执行 `start-simulator.cmd --stop` 可结束。
+
+命令行可使用 `start-simulator.cmd --interval 5 --minutes 30` 修改采样间隔与时长。`--minutes 0` 持续运行。首次启动默认生成 12 分钟历史，已有近期仿真记录时跳过历史回放。`sim_layout.py` 定义车间与测点，`simulator.py` 定义工况。仿真事件留在本机数据库，可在停止后查询历史。

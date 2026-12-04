@@ -6,6 +6,7 @@ import pymysql
 from pymysql.cursors import DictCursor
 
 from protocol import Event
+from sim_layout import POINTS, WORKSHOP_LABELS
 
 
 class UnknownDevice(Exception):
@@ -138,4 +139,55 @@ def workshops_with_devices() -> list[dict]:
         workshop = workshops.setdefault(row["code"], {"code": row["code"], "name": row["name"], "devices": []})
         if row["device_code"] is not None:
             workshop["devices"].append(row["device_code"])
+    return list(workshops.values())
+
+
+def factory_overview() -> list[dict]:
+    """按设备取各类最新记录，保留尚未上报的测点，供实时总览使用。"""
+    with connection() as db, db.cursor() as cursor:
+        cursor.execute(
+            """
+            SELECT w.code, w.name, d.device_code,
+                   e.event_at AS sample_at, e.temp_mc, e.rh_mpercent, e.dust_mug_m3,
+                   s.event_at AS smoke_at, s.smoke_active,
+                   a.event_at AS access_at, a.card_id, a.direction
+            FROM workshops w
+            LEFT JOIN devices d ON d.workshop_id = w.id
+            LEFT JOIN device_events e ON e.id = (
+                SELECT id FROM device_events
+                WHERE workshop_id = w.id AND device_id = d.id AND event_type = 'environment'
+                ORDER BY event_at DESC, id DESC LIMIT 1
+            )
+            LEFT JOIN device_events s ON s.id = (
+                SELECT id FROM device_events
+                WHERE workshop_id = w.id AND device_id = d.id AND event_type = 'smoke'
+                ORDER BY event_at DESC, id DESC LIMIT 1
+            )
+            LEFT JOIN device_events a ON a.id = (
+                SELECT id FROM device_events
+                WHERE workshop_id = w.id AND device_id = d.id AND event_type = 'access'
+                ORDER BY event_at DESC, id DESC LIMIT 1
+            )
+            ORDER BY w.code, d.device_code
+            """
+        )
+        rows = cursor.fetchall()
+
+    workshops = {}
+    for row in rows:
+        code = row.pop("code")
+        name = row.pop("name")
+        workshop = workshops.setdefault(code, {
+            "code": code, "name": name, "simulated": code in WORKSHOP_LABELS, "points": [],
+        })
+        device = row.pop("device_code")
+        if device is None:
+            continue
+        label, role = POINTS.get(device, (device, "device"))
+        for field in ("sample_at", "smoke_at", "access_at"):
+            if row[field] is not None:
+                row[field] = row[field].replace(tzinfo=UTC)
+        if row["smoke_active"] is not None:
+            row["smoke_active"] = bool(row["smoke_active"])
+        workshop["points"].append({"device_id": device, "name": label, "role": role, **row})
     return list(workshops.values())

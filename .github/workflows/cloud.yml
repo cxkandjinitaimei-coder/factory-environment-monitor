@@ -42,6 +42,7 @@ jobs:
           curl -fsS http://127.0.0.1:8080/ | grep -F '厂房环境监测'
           curl -fsS http://127.0.0.1:8080/assets/dashboard.js >/dev/null
           curl -fsS http://127.0.0.1:8080/api/v1/workshops | grep -F 'factory-node-01'
+          curl -fsS http://127.0.0.1:8080/api/v1/overview | grep -F 'factory-node-01'
       - name: Show service logs on failure
         if: failure()
         run: docker compose logs --no-color

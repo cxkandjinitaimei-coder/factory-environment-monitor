@@ -4,6 +4,8 @@
 
 32 针 ILI9341 屏显示终端实时状态。项目同时提供 ESP8266 网关、LoRa 接收端串口网关、Mosquitto、MySQL 和浏览器上位机。启动和联调见 [云端说明](cloud/README.md)与[网关说明](gateway/README.md)。
 
+Windows 本机还可运行 [整厂仿真](cloud/README.md#windows-整厂仿真)，通过 MQTT 模拟多个车间的环境测点、烟感和门禁出入。
+
 ## 三层结构
 
 | 层 | 目录 | 首版内容 |
