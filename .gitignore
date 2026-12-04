@@ -1,0 +1,14 @@
+# Keil build output and local project settings
+/build*/
+/build-*.log
+*.uvoptx
+*.uvguix.*
+*.uvprojx.*
+*.scvd
+JLinkLog.txt
+
+# Machine-local project notes
+AGENTS.md
+CLAUDE.md
+HANDOFF.md
+需求审查表.md

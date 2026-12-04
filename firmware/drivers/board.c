@@ -1,0 +1,112 @@
+#include "board.h"
+
+uint32_t SystemCoreClock = HSI_VALUE;
+
+void SystemInit(void)
+{
+#if (__FPU_PRESENT == 1) && (__FPU_USED == 1)
+    SCB->CPACR |= (3u << 20) | (3u << 22);
+#endif
+    SCB->VTOR = FLASH_BASE;
+    __DSB();
+    __ISB();
+}
+
+void SystemCoreClockUpdate(void)
+{
+    RCC_ClocksTypeDef clocks;
+    RCC_GetClocksFreq(&clocks);
+    SystemCoreClock = clocks.HCLK_Frequency;
+}
+
+static void uart_pins(GPIO_TypeDef *gpio, uint8_t tx, uint8_t rx, uint8_t alternate)
+{
+    GPIO_InitTypeDef pins;
+    GPIO_StructInit(&pins);
+    pins.GPIO_Pin = (uint16_t)((1u << tx) | (1u << rx));
+    pins.GPIO_Mode = GPIO_Mode_AF;
+    pins.GPIO_Speed = GPIO_Speed_25MHz;
+    pins.GPIO_PuPd = GPIO_PuPd_UP;
+    GPIO_PinAFConfig(gpio, tx, alternate);
+    GPIO_PinAFConfig(gpio, rx, alternate);
+    GPIO_Init(gpio, &pins);
+}
+
+static void uart_init(USART_TypeDef *uart, BoardSerialConfig config)
+{
+    USART_InitTypeDef serial;
+    USART_StructInit(&serial);
+    serial.USART_BaudRate = config.baud;
+    serial.USART_StopBits = config.stop_bits == 2u ? USART_StopBits_2 : USART_StopBits_1;
+    if (config.parity != BOARD_PARITY_NONE) {
+        serial.USART_WordLength = USART_WordLength_9b; // 8 payload bits plus parity.
+        serial.USART_Parity = config.parity == BOARD_PARITY_ODD ? USART_Parity_Odd : USART_Parity_Even;
+    }
+
+    USART_Init(uart, &serial);
+    USART_Cmd(uart, ENABLE);
+}
+
+void board_init(void)
+{
+    SystemCoreClockUpdate();
+    NVIC_SetPriorityGrouping(3u); // Four preemption priority bits.
+    CoreDebug->DEMCR |= CoreDebug_DEMCR_TRCENA_Msk;
+    DWT->CYCCNT = 0;
+    DWT->CTRL |= DWT_CTRL_CYCCNTENA_Msk;
+    RCC_AHB1PeriphClockCmd(RCC_AHB1Periph_GPIOA | RCC_AHB1Periph_GPIOB | RCC_AHB1Periph_GPIOC, ENABLE);
+    RCC_APB1PeriphClockCmd(RCC_APB1Periph_USART2 | RCC_APB1Periph_USART3, ENABLE);
+    RCC_APB2PeriphClockCmd(RCC_APB2Periph_USART1, ENABLE);
+
+    // PC0 drives DE and /RE. Boot in receive mode.
+    GPIO_ResetBits(GPIOC, GPIO_Pin_0);
+    GPIO_InitTypeDef pins;
+    GPIO_StructInit(&pins);
+    pins.GPIO_Pin = GPIO_Pin_0;
+    pins.GPIO_Mode = GPIO_Mode_OUT;
+    GPIO_Init(GPIOC, &pins);
+
+    // PC1 is a provisional active-low smoke input via a protected interface.
+    pins.GPIO_Pin = GPIO_Pin_1;
+    pins.GPIO_Mode = GPIO_Mode_IN;
+    pins.GPIO_PuPd = GPIO_PuPd_UP;
+    GPIO_Init(GPIOC, &pins);
+
+    uart_pins(GPIOA, GPIO_PinSource9, GPIO_PinSource10, GPIO_AF_USART1);
+    uart_init(USART1, (BoardSerialConfig){115200u, BOARD_PARITY_NONE, 1u});
+    uart_pins(GPIOB, GPIO_PinSource10, GPIO_PinSource11, GPIO_AF_USART3);
+    uart_init(USART3, (BoardSerialConfig){9600u, BOARD_PARITY_NONE, 1u});
+}
+
+void board_delay_us(uint32_t duration_us)
+{
+    const uint32_t start = DWT->CYCCNT;
+    const uint32_t cycles = duration_us * (SystemCoreClock / 1000000u);
+    while ((uint32_t)(DWT->CYCCNT - start) < cycles) {
+        __NOP();
+    }
+}
+
+void board_modbus_init(BoardSerialConfig config)
+{
+    uart_pins(GPIOA, GPIO_PinSource2, GPIO_PinSource3, GPIO_AF_USART2);
+    uart_init(USART2, config);
+}
+
+void board_rs485_transmit(bool enabled)
+{
+    GPIO_WriteBit(GPIOC, GPIO_Pin_0, enabled ? Bit_SET : Bit_RESET);
+}
+
+bool board_smoke_level(void)
+{
+    return GPIO_ReadInputDataBit(GPIOC, GPIO_Pin_1) != Bit_RESET;
+}
+
+void board_halt(void)
+{
+    __disable_irq();
+    for (;;) {
+        __WFI();
+    }
+}
