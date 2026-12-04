@@ -1,6 +1,7 @@
 # Keil build output and local project settings
 /build*/
 /build-*.log
+/DebugConfig/
 *.uvoptx
 *.uvguix.*
 *.uvprojx.*
