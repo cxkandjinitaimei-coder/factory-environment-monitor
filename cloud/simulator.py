@@ -10,14 +10,15 @@ import os
 from pathlib import Path
 from random import Random
 from threading import Condition, Event
-from time import monotonic, sleep
+from time import monotonic, sleep, time
 from uuid import uuid4
 
 import paho.mqtt.client as mqtt
 import pymysql
 
 from protocol import TOPIC_ROOT
-from sim_layout import WORKSHOPS
+from sim_control import active_scenario, write_json
+from sim_layout import POINTS, WORKSHOPS
 
 log = logging.getLogger("factory-simulator")
 MQTT_HOST = "127.0.0.1"
@@ -110,8 +111,9 @@ class Factory:
                              card=f"{index + 0xA1:02X}{worker:06X}",
                              direction="in" if entering else "out")]
 
-    def tick(self, elapsed):
+    def tick(self, elapsed, scenarios=None):
         result = []
+        scenarios = scenarios or {}
         weather = sin(elapsed / 78)
         for index, shop in enumerate(WORKSHOPS):
             phase = (elapsed + index * 17 + 52) % CYCLE_SECONDS
@@ -120,8 +122,11 @@ class Factory:
             ventilation = max(0.0, 1.0 - abs(phase - 157) / 26)
             for zone_index, zone in enumerate(shop.zones):
                 zone_id = shop.device_id(zone.code)
+                scenario = scenarios.get(zone_id)
+                if scenario == "offline":
+                    continue
                 ripple = sin(elapsed / (13 + zone_index * 4) + zone_index)
-                alarm = index == 0 and zone.code == "grind" and 110 <= phase < 143
+                alarm = scenario == "smoke" or (index == 0 and zone.code == "grind" and 110 <= phase < 143)
                 temp = shop.temperature + zone.heat + 2.9 * load + 0.4 * weather + 0.19 * ripple
                 humid = shop.humidity - 3.2 * load + 1.8 * weather + 1.4 * ripple
                 dust = zone.dust_factor * shop.dust * (1 + 1.25 * load - 0.42 * ventilation)
@@ -228,11 +233,17 @@ def run(args, stop):
             log.info("历史回放已完成，确认入库 %d 条", committed)
         start = monotonic()
         last_log = start - 30
+        status_path = stop.with_name("simulator-status.json")
         while not stop.exists():
             now = monotonic()
             if largest_cycle and now - start >= largest_cycle:
                 break
-            messages = factory.tick(history_seconds + now - start)
+            wall_time = time()
+            write_json(status_path, {"boot_id": factory.boot, "interval": args.interval,
+                                     "expires_at": wall_time + max(35, args.interval * 3)})
+            scenarios = {device: active_scenario(stop.parent, device, factory.boot, wall_time)
+                         for device, (_, role) in POINTS.items() if role == "sensor"}
+            messages = factory.tick(history_seconds + now - start, scenarios)
             committed = publisher.send(messages)
             if committed != len(messages):
                 log.warning("当前批次确认 %d/%d 条", committed, len(messages))
@@ -284,6 +295,8 @@ def main():
             log.info("已手动结束仿真")
         except (OSError, ValueError, KeyError, RuntimeError, pymysql.MySQLError) as error:
             parser.exit(1, f"仿真启动失败：{error}\n")
+        finally:
+            (runtime / "simulator-status.json").unlink(missing_ok=True)
 
 
 if __name__ == "__main__":

@@ -39,6 +39,16 @@
       <div class="section-heading"><h2 id="point-title">车间测点</h2><span id="point-count"></span></div>
       <div id="point-grid" class="point-grid"></div>
     </section>
+    <section id="scenario-panel" class="scenario-panel" aria-labelledby="scenario-title" hidden>
+      <div class="section-heading"><h2 id="scenario-title">本机情景演练</h2><span id="simulation-state"></span></div>
+      <div class="scenario-controls">
+        <label>演练测点 <select id="scenario-device"></select></label>
+        <button type="button" data-scenario="smoke">模拟烟感</button>
+        <button type="button" data-scenario="offline">模拟断线</button>
+        <button type="button" data-scenario="clear">结束演练</button>
+      </div>
+      <p id="scenario-feedback" class="feedback" role="status"></p>
+    </section>
     <div class="section-heading trend-heading"><h2 id="trend-title">环境趋势</h2></div>
     <section class="metrics" aria-label="环境数据">
       <article class="panel metric"><h2>温度</h2><div class="reading"><strong id="temp">—</strong><span>°C</span></div><canvas id="chart-temp" role="img" aria-label="温度趋势"></canvas></article>

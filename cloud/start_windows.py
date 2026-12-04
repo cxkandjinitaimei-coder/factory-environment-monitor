@@ -199,6 +199,7 @@ def start(args):
         "MYSQL_DATABASE": DATABASE, "MYSQL_USER": USERNAME, "MYSQL_PASSWORD": settings["mysql_password"],
         "MQTT_HOST": HOST, "MQTT_PORT": str(MQTT_PORT),
         "MQTT_USERNAME": USERNAME, "MQTT_PASSWORD": settings["mqtt_password"],
+        "FACTORY_SIM_RUNTIME": str(runtime),
         "PYTHONUNBUFFERED": "1",
     }
 

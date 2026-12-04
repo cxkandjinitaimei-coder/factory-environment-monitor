@@ -11,6 +11,8 @@ const dateTime = new Intl.DateTimeFormat("zh-CN", {
 let workshops = [];
 let requestNumber = 0;
 let series = null;
+let simulation = {};
+let scenarioPending = false;
 
 async function get(url) {
   const response = await fetch(url, { cache: "no-store" });
@@ -64,6 +66,57 @@ function formatValue(value) {
   return Number.isFinite(value) ? (value / 1000).toFixed(1) : "—";
 }
 
+function sampleState(point, workshop, now = Date.now()) {
+  if (!point.sample_at) return "waiting";
+  const limit = workshop.simulated ? (simulation.interval ?? 8) * 3000 : 90000;
+  return now - Date.parse(point.sample_at) > limit ? "stale" : "online";
+}
+
+function renderScenario(workshop) {
+  const panel = element("scenario-panel");
+  panel.hidden = !simulation.available || !workshop.simulated;
+  if (panel.hidden) return;
+  const select = element("scenario-device");
+  const points = workshop.points.filter(point => point.role === "sensor");
+  const values = points.map(point => point.device_id);
+  if (values.join(",") !== [...select.options].map(option => option.value).join(",")) {
+    const selected = select.value || element("device").value;
+    select.replaceChildren();
+    points.forEach(point => option(select, point.device_id, point.name));
+    if (values.includes(selected)) select.value = selected;
+  }
+  element("simulation-state").textContent = simulation.running ? "模拟器运行中" : "模拟器未运行";
+  panel.querySelectorAll("button[data-scenario]").forEach(button => {
+    button.disabled = !simulation.running || !select.value || scenarioPending;
+  });
+}
+
+async function sendScenario(scenario) {
+  const workshop = selectedWorkshop();
+  if (!simulation.running || !workshop?.simulated || scenarioPending) return;
+  scenarioPending = true;
+  renderScenario(workshop);
+  const feedback = element("scenario-feedback");
+  try {
+    const response = await fetch("/api/v1/simulation/scenario", {
+      method: "POST",
+      headers: { "Content-Type": "application/json", "X-Factory-Simulation": "local" },
+      body: JSON.stringify({ device_id: element("scenario-device").value, scenario }),
+    });
+    const result = await response.json();
+    if (!response.ok) throw Error(typeof result.detail === "string" ? result.detail : "指令提交失败");
+    feedback.textContent = scenario === "clear"
+      ? "已结束手动演练，下一轮恢复自动工况"
+      : `指令已提交，下一轮生效，约 ${result.duration} 秒后回到自动工况`;
+  } catch (error) {
+    feedback.textContent = error.message;
+  } finally {
+    scenarioPending = false;
+    const current = selectedWorkshop();
+    if (current) renderScenario(current);
+  }
+}
+
 function restoreCardFocus(container, property) {
   const selected = document.activeElement?.dataset[property];
   return () => {
@@ -93,8 +146,14 @@ function renderFactory() {
     const sensors = workshop.points.filter(point => point.role !== "gate");
     const gates = workshop.points.length - sensors.length;
     const alarms = sensors.filter(point => point.smoke_active === true).length;
+    const online = sensors.filter(point => sampleState(point, workshop) === "online").length;
+    const stale = sensors.filter(point => sampleState(point, workshop) === "stale").length;
     const counts = `${sensors.length} 个测点${gates ? ` · ${gates} 处门禁` : ""}`;
     addText(button, counts, "card-detail");
+    const occupancy = workshop.points.find(point => point.role === "gate")?.present_count;
+    const state = `${online}/${sensors.length} 上报正常${stale ? ` · ${stale} 超时` : ""}`;
+    addText(button, state + (occupancy == null ? "" : ` · 在场 ${occupancy} 人`),
+      "card-detail" + (stale ? " card-stale" : ""));
     if (alarms) addText(button, `${alarms} 个烟感告警`, "card-detail card-alarm");
     grid.append(button);
   }
@@ -123,6 +182,7 @@ function renderPoints(workshop) {
       const movement = point.direction === "in" ? "进入" : "离开";
       addText(card, point.access_at ? `${point.card_id} · ${movement}` : "暂无刷卡", "card-detail");
       if (point.access_at) addText(card, dateTime.format(new Date(point.access_at)), "card-detail");
+      if (point.present_count != null) addText(card, `本轮在场 ${point.present_count} 人`, "card-detail");
     } else {
       const readings = document.createElement("div");
       readings.className = "point-numbers";
@@ -140,8 +200,11 @@ function renderPoints(workshop) {
       card.append(readings);
       const smoke = point.smoke_active === true ? "烟感告警" :
         point.smoke_active === false ? "烟感正常" : "烟感待上报";
-      const sample = point.sample_at ? clock.format(new Date(point.sample_at)) : "环境待上报";
-      addText(card, `${smoke} · ${sample}`, "card-detail" + (point.smoke_active ? " card-alarm" : ""));
+      const freshness = sampleState(point, workshop);
+      const sample = freshness === "waiting" ? "环境待上报" :
+        `${freshness === "stale" ? "数据超时" : "上报正常"} · ${clock.format(new Date(point.sample_at))}`;
+      addText(card, sample, "card-detail" + (freshness === "stale" ? " card-stale" : ""));
+      addText(card, smoke, "card-detail" + (point.smoke_active ? " card-alarm" : ""));
     }
     grid.append(card);
   }
@@ -258,16 +321,19 @@ function drawCharts() {
   });
 }
 
-async function refresh() {
+async function refresh(liveOnly = false) {
   const request = ++requestNumber;
   try {
     const overview = await get("/api/v1/overview");
     if (request !== requestNumber) return;
     updateWorkshops(overview.items);
+    simulation = overview.simulation ?? {};
     const workshop = selectedWorkshop();
     if (!workshop) throw Error("暂无已登记车间");
     renderFactory();
     renderPoints(workshop);
+    renderScenario(workshop);
+    if (liveOnly) return;
     const device = element("device").value;
     const [start, end] = timeRange();
     const base = `/api/v1/workshops/${encodeURIComponent(workshop.code)}/events`;
@@ -334,11 +400,15 @@ element("point-grid").addEventListener("click", event => {
     refresh();
   }
 });
-element("device").addEventListener("change", refresh);
+element("device").addEventListener("change", () => refresh());
 element("period").addEventListener("change", () => { updateCustom(); refresh(); });
-element("refresh").addEventListener("click", refresh);
-element("start").addEventListener("change", refresh);
-element("end").addEventListener("change", refresh);
+element("refresh").addEventListener("click", () => refresh());
+element("start").addEventListener("change", () => refresh());
+element("end").addEventListener("change", () => refresh());
+element("scenario-panel").addEventListener("click", event => {
+  const button = event.target.closest("button[data-scenario]");
+  if (button) sendScenario(button.dataset.scenario);
+});
 window.addEventListener("resize", drawCharts);
-setInterval(() => { if (element("period").value !== "custom") refresh(); }, 5000);
+setInterval(() => refresh(element("period").value === "custom"), 5000);
 refresh();

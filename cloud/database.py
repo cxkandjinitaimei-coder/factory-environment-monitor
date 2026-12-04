@@ -142,7 +142,7 @@ def workshops_with_devices() -> list[dict]:
     return list(workshops.values())
 
 
-def factory_overview() -> list[dict]:
+def factory_overview(sim_boot: str | None = None) -> list[dict]:
     """按设备取各类最新记录，保留尚未上报的测点，供实时总览使用。"""
     with connection() as db, db.cursor() as cursor:
         cursor.execute(
@@ -150,7 +150,8 @@ def factory_overview() -> list[dict]:
             SELECT w.code, w.name, d.device_code,
                    e.event_at AS sample_at, e.temp_mc, e.rh_mpercent, e.dust_mug_m3,
                    s.event_at AS smoke_at, s.smoke_active,
-                   a.event_at AS access_at, a.card_id, a.direction
+                   a.event_at AS access_at, a.card_id, a.direction,
+                   a.boot_id AS access_boot, d.id AS numeric_id
             FROM workshops w
             LEFT JOIN devices d ON d.workshop_id = w.id
             LEFT JOIN device_events e ON e.id = (
@@ -172,6 +173,25 @@ def factory_overview() -> list[dict]:
             """
         )
         rows = cursor.fetchall()
+        for row in rows:
+            device = row["device_code"]
+            if POINTS.get(device, ("", ""))[1] != "gate" or not row["access_boot"]:
+                row["present_count"] = None
+                continue
+            # 单轮仿真开始时人员集合为空。按最新刷卡方向去重，不累计各轮人数。
+            cursor.execute(
+                """
+                SELECT COUNT(*) AS total FROM (
+                    SELECT direction, ROW_NUMBER() OVER (
+                        PARTITION BY card_id ORDER BY event_at DESC, id DESC
+                    ) AS row_rank
+                    FROM device_events
+                    WHERE device_id = %s AND boot_id = %s AND event_type = 'access'
+                ) ranked WHERE row_rank = 1 AND direction = 'in'
+                """,
+                (row["numeric_id"], sim_boot or row["access_boot"]),
+            )
+            row["present_count"] = cursor.fetchone()["total"]
 
     workshops = {}
     for row in rows:
@@ -181,6 +201,8 @@ def factory_overview() -> list[dict]:
             "code": code, "name": name, "simulated": code in WORKSHOP_LABELS, "points": [],
         })
         device = row.pop("device_code")
+        row.pop("access_boot")
+        row.pop("numeric_id")
         if device is None:
             continue
         label, role = POINTS.get(device, (device, "device"))
