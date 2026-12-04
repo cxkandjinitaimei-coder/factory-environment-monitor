@@ -11,6 +11,7 @@ JLinkLog.txt
 # Local cloud settings and dated deliveries
 /cloud/.env
 /cloud/.venv/
+/gateway/FactoryGateway/gateway_config.h
 __pycache__/
 /交付/
 

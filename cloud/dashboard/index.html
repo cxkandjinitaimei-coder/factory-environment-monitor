@@ -1,0 +1,51 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>厂房环境监测上位机</title>
+  <link rel="stylesheet" href="/assets/dashboard.css">
+  <script defer src="/assets/dashboard.js"></script>
+</head>
+<body>
+  <header class="topbar">
+    <div class="shell header-body">
+      <h1>厂房环境监测</h1>
+      <span id="connection" class="status" role="status"><i></i><span>连接中</span></span>
+    </div>
+  </header>
+  <main class="shell">
+    <section class="controls" aria-label="筛选">
+      <label>车间<select id="workshop"></select></label>
+      <label>终端<select id="device"></select></label>
+      <label>时间范围<select id="period">
+        <option value="1">最近 1 小时</option>
+        <option value="6">最近 6 小时</option>
+        <option value="24">最近 24 小时</option>
+        <option value="custom">自定义</option>
+      </select></label>
+      <div id="custom-time" hidden>
+        <label>开始<input id="start" type="datetime-local"></label>
+        <label>结束<input id="end" type="datetime-local"></label>
+      </div>
+      <button type="button" id="refresh">刷新</button>
+    </section>
+    <p id="feedback" class="feedback" aria-live="polite"></p>
+    <section class="metrics" aria-label="环境数据">
+      <article class="panel metric"><h2>温度</h2><div class="reading"><strong id="temp">—</strong><span>°C</span></div><canvas id="chart-temp" role="img" aria-label="温度趋势"></canvas></article>
+      <article class="panel metric"><h2>湿度</h2><div class="reading"><strong id="humidity">—</strong><span>%RH</span></div><canvas id="chart-humidity" role="img" aria-label="湿度趋势"></canvas></article>
+      <article class="panel metric"><h2>粉尘</h2><div class="reading"><strong id="dust">—</strong><span>µg/m³</span></div><canvas id="chart-dust" role="img" aria-label="粉尘趋势"></canvas></article>
+    </section>
+    <section class="event-layout" aria-label="事件记录">
+      <article class="panel listing">
+        <div class="listing-head"><h2>烟感</h2><span id="smoke-state" class="tag">待上报</span></div>
+        <div class="scroller"><table><thead><tr><th>时间</th><th>终端</th><th>状态</th></tr></thead><tbody id="smoke-log"></tbody></table></div>
+      </article>
+      <article class="panel listing">
+        <div class="listing-head"><h2>人员出入</h2></div>
+        <div class="scroller"><table><thead><tr><th>时间</th><th>终端</th><th>工牌</th><th>方向</th></tr></thead><tbody id="access-log"></tbody></table></div>
+      </article>
+    </section>
+  </main>
+</body>
+</html>

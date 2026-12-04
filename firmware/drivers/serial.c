@@ -68,15 +68,30 @@ typedef struct {
 
 static InterruptSerial wifi_serial;
 static InterruptSerial lora_serial;
+static InterruptSerial entry_serial;
+static InterruptSerial exit_serial;
 
 static InterruptSerial *interrupt_serial(USART_TypeDef *uart)
 {
-    return uart == USART1 ? &wifi_serial : &lora_serial;
+    switch ((uintptr_t)uart) {
+    case USART1_BASE: return &wifi_serial;
+    case USART3_BASE: return &lora_serial;
+    case UART4_BASE: return &entry_serial;
+    case USART6_BASE: return &exit_serial;
+    default: return NULL;
+    }
 }
 
 void serial_enable_rx_irq(USART_TypeDef *uart)
 {
-    const IRQn_Type irq = uart == USART1 ? USART1_IRQn : USART3_IRQn;
+    IRQn_Type irq;
+    switch ((uintptr_t)uart) {
+    case USART1_BASE: irq = USART1_IRQn; break;
+    case USART3_BASE: irq = USART3_IRQn; break;
+    case UART4_BASE: irq = UART4_IRQn; break;
+    case USART6_BASE: irq = USART6_IRQn; break;
+    default: return;
+    }
     serial_discard_input(uart);
     NVIC_SetPriority(irq, 6);
     NVIC_EnableIRQ(irq);
@@ -86,7 +101,7 @@ void serial_enable_rx_irq(USART_TypeDef *uart)
 bool serial_queue_write(USART_TypeDef *uart, const uint8_t *data, size_t size)
 {
     InterruptSerial *serial = interrupt_serial(uart);
-    if (serial->tx_size != 0u || size == 0u || size > sizeof(serial->tx)) {
+    if (serial == NULL || serial->tx_size != 0u || size == 0u || size > sizeof(serial->tx)) {
         return false;
     }
     memcpy(serial->tx, data, size);
@@ -100,6 +115,9 @@ bool serial_queue_write(USART_TypeDef *uart, const uint8_t *data, size_t size)
 bool serial_read_queued_byte(USART_TypeDef *uart, uint8_t *data)
 {
     InterruptSerial *serial = interrupt_serial(uart);
+    if (serial == NULL) {
+        return false;
+    }
     const uint8_t read = serial->rx_read;
     if (read == serial->rx_write) {
         return false;
@@ -139,4 +157,14 @@ void USART1_IRQHandler(void)
 void USART3_IRQHandler(void)
 {
     serial_irq(USART3);
+}
+
+void UART4_IRQHandler(void)
+{
+    serial_irq(UART4);
+}
+
+void USART6_IRQHandler(void)
+{
+    serial_irq(USART6);
 }

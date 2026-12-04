@@ -490,6 +490,36 @@
               <FileType>1</FileType>
               <FilePath>firmware\drivers\vendor\spl\src\stm32f4xx_usart.c</FilePath>
             </File>
+            <File>
+              <FileName>lcd.c</FileName>
+              <FileType>1</FileType>
+              <FilePath>firmware\drivers\lcd.c</FilePath>
+            </File>
+            <File>
+              <FileName>lcd.h</FileName>
+              <FileType>5</FileType>
+              <FilePath>firmware\drivers\lcd.h</FilePath>
+            </File>
+            <File>
+              <FileName>lcd_font.h</FileName>
+              <FileType>5</FileType>
+              <FilePath>firmware\drivers\lcd_font.h</FilePath>
+            </File>
+            <File>
+              <FileName>lcd_orientation.h</FileName>
+              <FileType>5</FileType>
+              <FilePath>firmware\drivers\lcd_orientation.h</FilePath>
+            </File>
+            <File>
+              <FileName>stm32f4xx_fsmc.c</FileName>
+              <FileType>1</FileType>
+              <FilePath>firmware\drivers\vendor\spl\src\stm32f4xx_fsmc.c</FilePath>
+            </File>
+            <File>
+              <FileName>stm32f4xx_rng.c</FileName>
+              <FileType>1</FileType>
+              <FilePath>firmware\drivers\vendor\spl\src\stm32f4xx_rng.c</FilePath>
+            </File>
           </Files>
         </Group>
         <Group>
@@ -564,6 +594,16 @@
               <FileName>monitor.h</FileName>
               <FileType>5</FileType>
               <FilePath>firmware\app\monitor.h</FilePath>
+            </File>
+            <File>
+              <FileName>display.c</FileName>
+              <FileType>1</FileType>
+              <FilePath>firmware\app\display.c</FilePath>
+            </File>
+            <File>
+              <FileName>display.h</FileName>
+              <FileType>5</FileType>
+              <FilePath>firmware\app\display.h</FilePath>
             </File>
           </Files>
         </Group>
@@ -1056,6 +1096,36 @@
               <FileType>1</FileType>
               <FilePath>firmware\drivers\vendor\spl\src\stm32f4xx_usart.c</FilePath>
             </File>
+            <File>
+              <FileName>lcd.c</FileName>
+              <FileType>1</FileType>
+              <FilePath>firmware\drivers\lcd.c</FilePath>
+            </File>
+            <File>
+              <FileName>lcd.h</FileName>
+              <FileType>5</FileType>
+              <FilePath>firmware\drivers\lcd.h</FilePath>
+            </File>
+            <File>
+              <FileName>lcd_font.h</FileName>
+              <FileType>5</FileType>
+              <FilePath>firmware\drivers\lcd_font.h</FilePath>
+            </File>
+            <File>
+              <FileName>lcd_orientation.h</FileName>
+              <FileType>5</FileType>
+              <FilePath>firmware\drivers\lcd_orientation.h</FilePath>
+            </File>
+            <File>
+              <FileName>stm32f4xx_fsmc.c</FileName>
+              <FileType>1</FileType>
+              <FilePath>firmware\drivers\vendor\spl\src\stm32f4xx_fsmc.c</FilePath>
+            </File>
+            <File>
+              <FileName>stm32f4xx_rng.c</FileName>
+              <FileType>1</FileType>
+              <FilePath>firmware\drivers\vendor\spl\src\stm32f4xx_rng.c</FilePath>
+            </File>
           </Files>
         </Group>
         <Group>
@@ -1130,6 +1200,16 @@
               <FileName>monitor.h</FileName>
               <FileType>5</FileType>
               <FilePath>firmware\app\monitor.h</FilePath>
+            </File>
+            <File>
+              <FileName>display.c</FileName>
+              <FileType>1</FileType>
+              <FilePath>firmware\app\display.c</FilePath>
+            </File>
+            <File>
+              <FileName>display.h</FileName>
+              <FileType>5</FileType>
+              <FilePath>firmware\app\display.h</FilePath>
             </File>
           </Files>
         </Group>

@@ -10,6 +10,7 @@ void monitor_init(Monitor *monitor)
 {
     *monitor = (Monitor){0};
     board_init();
+    (void)board_read_boot_id(monitor->boot_id);
     rs485_init(factory_modbus_serial);
     smoke_init(&monitor->smoke, true);
 #if FACTORY_UPLINK == FACTORY_LINK_WIFI
@@ -67,11 +68,12 @@ size_t monitor_poll_events(Monitor *monitor, uint32_t now_ms, MonitorRecord even
     return count;
 }
 
-size_t monitor_encode(const MonitorRecord *record, uint32_t sequence, char *line, size_t capacity)
+size_t monitor_encode(const MonitorRecord *record, const char *boot_id, uint32_t sequence,
+                      char *line, size_t capacity)
 {
     const int prefix = snprintf(line, capacity,
-        "{\"device_id\":\"%s\",\"seq\":%" PRIu32 ",\"uptime_ms\":%" PRIu32 ",",
-        FACTORY_DEVICE_ID, sequence, record->uptime_ms);
+        "{\"device_id\":\"%s\",\"boot_id\":\"%s\",\"seq\":%" PRIu32
+        ",\"uptime_ms\":%" PRIu32 ",", FACTORY_DEVICE_ID, boot_id, sequence, record->uptime_ms);
     if (prefix < 0 || (size_t)prefix >= capacity) {
         return 0;
     }

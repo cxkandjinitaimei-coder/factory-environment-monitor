@@ -88,13 +88,14 @@ def database_ready() -> bool:
 
 
 def find_events(workshop: str, kind: str, start: datetime, end: datetime,
-                limit: int, device: str | None) -> list[dict]:
+                limit: int, device: str | None, newest_first: bool = False) -> list[dict]:
     clauses = ["w.code = %s", "e.event_type = %s", "e.event_at >= %s", "e.event_at < %s"]
     values = [workshop, kind, start.replace(tzinfo=None), end.replace(tzinfo=None)]
     if device is not None:
         clauses.append("d.device_code = %s")
         values.append(device)
     values.append(limit)
+    order = "DESC" if newest_first else "ASC"
     with connection() as db, db.cursor() as cursor:
         cursor.execute(
             f"""
@@ -107,7 +108,7 @@ def find_events(workshop: str, kind: str, start: datetime, end: datetime,
             JOIN devices d ON d.id = e.device_id
             JOIN workshops w ON w.id = e.workshop_id
             WHERE {" AND ".join(clauses)}
-            ORDER BY e.event_at, e.id LIMIT %s
+            ORDER BY e.event_at {order}, e.id {order} LIMIT %s
             """,
             values,
         )
@@ -120,3 +121,21 @@ def find_events(workshop: str, kind: str, start: datetime, end: datetime,
         if entry["active"] is not None:
             entry["active"] = bool(entry["active"])
     return entries
+
+
+def workshops_with_devices() -> list[dict]:
+    with connection() as db, db.cursor() as cursor:
+        cursor.execute(
+            """
+            SELECT w.code, w.name, d.device_code
+            FROM workshops w LEFT JOIN devices d ON d.workshop_id = w.id
+            ORDER BY w.code, d.device_code
+            """
+        )
+        rows = cursor.fetchall()
+    workshops = {}
+    for row in rows:
+        workshop = workshops.setdefault(row["code"], {"code": row["code"], "name": row["name"], "devices": []})
+        if row["device_code"] is not None:
+            workshop["devices"].append(row["device_code"])
+    return list(workshops.values())

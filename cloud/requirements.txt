@@ -1,4 +1,5 @@
 fastapi==0.115.12
 paho-mqtt==2.1.0
+pyserial==3.5
 PyMySQL[rsa]==1.1.2
 uvicorn==0.34.2

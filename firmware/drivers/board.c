@@ -87,6 +87,59 @@ void board_delay_us(uint32_t duration_us)
     }
 }
 
+bool board_read_boot_id(char id[BOARD_BOOT_ID_LENGTH + 1])
+{
+    static const char hex[] = "0123456789abcdef";
+    id[0] = '\0';
+    // HSI still clocks SYSCLK. Only the RNG uses the PLL's 48 MHz output.
+    RCC_PLLConfig(RCC_PLLSource_HSI, 16, 192, 4, 4);
+    RCC_PLLCmd(ENABLE);
+    uint32_t start = DWT->CYCCNT;
+    const uint32_t timeout = SystemCoreClock / 20u;
+    while (RCC_GetFlagStatus(RCC_FLAG_PLLRDY) == RESET) {
+        if ((uint32_t)(DWT->CYCCNT - start) >= timeout) {
+            RCC_PLLCmd(DISABLE);
+            return false;
+        }
+    }
+    RCC_AHB2PeriphClockCmd(RCC_AHB2Periph_RNG, ENABLE);
+    RNG_Cmd(ENABLE);
+    bool ready = true;
+    for (unsigned offset = 0; offset < BOARD_BOOT_ID_LENGTH; offset += 8u) {
+        start = DWT->CYCCNT;
+        do {
+            ready = RNG_GetFlagStatus(RNG_FLAG_CECS) == RESET &&
+                    RNG_GetFlagStatus(RNG_FLAG_SECS) == RESET &&
+                    (uint32_t)(DWT->CYCCNT - start) < timeout;
+        } while (ready && RNG_GetFlagStatus(RNG_FLAG_DRDY) == RESET);
+        if (!ready) {
+            break;
+        }
+        const uint32_t word = RNG_GetRandomNumber();
+        for (unsigned nibble = 0; nibble < 8u; ++nibble) {
+            id[offset + nibble] = hex[(word >> (4u * nibble)) & 15u];
+        }
+    }
+    RNG_Cmd(DISABLE);
+    RCC_AHB2PeriphClockCmd(RCC_AHB2Periph_RNG, DISABLE);
+    RCC_PLLCmd(DISABLE);
+    id[BOARD_BOOT_ID_LENGTH] = '\0';
+    if (!ready) {
+        id[0] = '\0';
+    }
+    return ready;
+}
+
+void board_init_readers(void)
+{
+    RCC_APB1PeriphClockCmd(RCC_APB1Periph_UART4, ENABLE);
+    RCC_APB2PeriphClockCmd(RCC_APB2Periph_USART6, ENABLE);
+    uart_pins(GPIOC, GPIO_PinSource10, GPIO_PinSource11, GPIO_AF_UART4);
+    uart_pins(GPIOC, GPIO_PinSource6, GPIO_PinSource7, GPIO_AF_USART6);
+    uart_init(UART4, (BoardSerialConfig){9600u, BOARD_PARITY_NONE, 1u});
+    uart_init(USART6, (BoardSerialConfig){9600u, BOARD_PARITY_NONE, 1u});
+}
+
 void board_modbus_init(BoardSerialConfig config)
 {
     uart_pins(GPIOA, GPIO_PinSource2, GPIO_PinSource3, GPIO_AF_USART2);

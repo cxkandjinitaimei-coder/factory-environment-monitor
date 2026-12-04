@@ -18,10 +18,12 @@ bool smoke_poll(SmokeInput *input, bool *active)
     if (input->stable_samples < STABLE_SAMPLES) {
         ++input->stable_samples;
     }
-    if (input->stable_samples < STABLE_SAMPLES || sample == input->active) {
+    if (input->stable_samples < STABLE_SAMPLES ||
+        (input->initialized && sample == input->active)) {
         return false;
     }
     input->active = sample;
+    input->initialized = true;
     *active = sample;
     return true;
 }

@@ -19,6 +19,9 @@ typedef struct {
 } BoardSerialConfig;
 
 void board_init(void);
+enum { BOARD_BOOT_ID_LENGTH = 32 };
+bool board_read_boot_id(char id[BOARD_BOOT_ID_LENGTH + 1]);
+void board_init_readers(void);
 void board_delay_us(uint32_t duration_us);
 void board_modbus_init(BoardSerialConfig config);
 void board_rs485_transmit(bool enabled);

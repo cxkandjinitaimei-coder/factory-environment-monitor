@@ -8,6 +8,7 @@ typedef struct {
     bool active_low;
     bool last_sample;
     bool active;
+    bool initialized;
     uint8_t stable_samples;
 } SmokeInput;
 

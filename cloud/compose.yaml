@@ -20,8 +20,17 @@ services:
       start_period: 10s
   mqtt:
     image: eclipse-mosquitto:2
+    environment:
+      MQTT_USERNAME: ${MQTT_USERNAME:-factory}
+      MQTT_PASSWORD: ${MQTT_PASSWORD:?Run start-local.ps1 or configure MQTT_PASSWORD}
+    entrypoint: ["/bin/sh", "-ec"]
+    command:
+      - |
+        mosquitto_passwd -b -c /tmp/factory-mqtt.passwd "$$MQTT_USERNAME" "$$MQTT_PASSWORD"
+        chown mosquitto:mosquitto /tmp/factory-mqtt.passwd
+        exec /docker-entrypoint.sh mosquitto -c /mosquitto/config/mosquitto.conf
     ports:
-      - "127.0.0.1:${MQTT_PORT:-1883}:1883"
+      - "${MQTT_BIND_IP:-127.0.0.1}:${MQTT_PORT:-1883}:1883"
     volumes:
       - ./mosquitto.conf:/mosquitto/config/mosquitto.conf:ro
       - mqtt-data:/mosquitto/data
@@ -33,6 +42,8 @@ services:
       MYSQL_HOST: mysql
       MYSQL_PASSWORD: ${MYSQL_PASSWORD}
       MQTT_HOST: mqtt
+      MQTT_USERNAME: ${MQTT_USERNAME:-factory}
+      MQTT_PASSWORD: ${MQTT_PASSWORD}
     depends_on:
       mysql:
         condition: service_healthy

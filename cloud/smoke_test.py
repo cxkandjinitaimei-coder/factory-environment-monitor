@@ -28,6 +28,8 @@ def run():
     subscribed = Event()
     acks = Queue()
     client = mqtt.Client(mqtt.CallbackAPIVersion.VERSION2, client_id=f"smoke-test-{boot}")
+    if username := os.getenv("MQTT_USERNAME"):
+        client.username_pw_set(username, os.getenv("MQTT_PASSWORD"))
     client.on_connect = lambda c, u, f, reason, p: c.subscribe(ACK, 1) if not reason.is_failure else None
     client.on_subscribe = lambda c, u, mid, reasons, p: subscribed.set()
     client.on_message = lambda c, u, m: acks.put(json.loads(m.payload))

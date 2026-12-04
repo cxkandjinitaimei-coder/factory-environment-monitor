@@ -7,14 +7,16 @@ bool uplink_write(UplinkPort *port, const char *line, size_t length)
     return serial_queue_write(port->uart, (const uint8_t *)line, length);
 }
 
-static bool expected_ack(const char *line, uint32_t sequence)
+static bool expected_ack(const char *line, const char *boot_id, uint32_t sequence)
 {
-    if (strncmp(line, "ACK ", 4) != 0 || line[4] == '\0') {
+    const size_t length = strlen(boot_id);
+    if (strncmp(line, "ACK ", 4) != 0 || strncmp(line + 4, boot_id, length) != 0 ||
+        line[4 + length] != ' ' || line[5 + length] == '\0') {
         return false;
     }
 
     uint32_t value = 0;
-    for (const char *digit = line + 4; *digit != '\0'; ++digit) {
+    for (const char *digit = line + 5 + length; *digit != '\0'; ++digit) {
         if (*digit < '0' || *digit > '9') {
             return false;
         }
@@ -27,13 +29,13 @@ static bool expected_ack(const char *line, uint32_t sequence)
     return value == sequence;
 }
 
-bool uplink_poll_ack(UplinkPort *port, uint32_t sequence)
+bool uplink_poll_ack(UplinkPort *port, const char *boot_id, uint32_t sequence)
 {
     uint8_t byte;
     while (serial_read_queued_byte(port->uart, &byte)) {
         if (byte == '\r' || byte == '\n') {
             port->reply[port->reply_length] = '\0';
-            const bool acknowledged = !port->discard_reply && expected_ack(port->reply, sequence);
+            const bool acknowledged = !port->discard_reply && expected_ack(port->reply, boot_id, sequence);
             port->reply_length = 0;
             port->discard_reply = false;
             if (acknowledged) {
