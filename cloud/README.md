@@ -1,0 +1,50 @@
+# 云端运行与联调
+
+这套服务接收 Wi-Fi 或 LoRa 网关发布的同一种 MQTT 消息。接收程序校验消息并写入 MySQL，查询 API 用于查看环境、烟感和出入记录。
+
+## 启动
+
+在准备好 Docker Desktop（或 Linux 上的 Docker Engine 与 Compose v2）后，从本目录启动。首次运行需要联网下载镜像和 Python 依赖。
+
+Windows PowerShell：
+
+```powershell
+.\start-local.ps1
+```
+
+脚本首次运行自动生成本地数据库密码，保存在 `.env`。也可以复制 `.env.example` 为 `.env`，自行设置两个密码后执行 `docker compose up --build -d --wait`。首次初始化会运行 [建表脚本](sql/01-schema.sql)，并登记 `workshop-01` 与示例设备 `factory-node-01`。MySQL 数据保存在 `mysql-data` 卷中。停止时运行 `docker compose down`，即可保留数据库。
+
+- API 文档和在线调试：<http://127.0.0.1:8080/docs>
+- 数据库就绪检查：<http://127.0.0.1:8080/health>
+- MQTT 本地监听：`127.0.0.1:1883`
+
+Compose 提供回环地址上的开发环境。现场网关接入时，需要配置可达的 MQTT 地址、设备身份认证及 TLS，并给查询 API 配置访问控制。
+
+## 验证
+
+```sh
+docker compose exec -T -e API_URL=http://api:8000 ingest python smoke_test.py
+```
+
+脚本发布三类演示数据，核对应用层 ACK、重复入库、重启后复用序号、无效消息和查询结果。每次运行使用新的演示启动标识。
+
+## MQTT 网关接入
+
+1. 网关订阅 `factory/v1/devices/<device_id>/acks`，以 QoS 1 发布到 `factory/v1/devices/<device_id>/events`，关闭 retain。
+2. 转发 F407 串口 JSON 时附加 `boot_id`，它由网关与终端按启动会话协商。同一次上电与重发保持原值，终端重启并重置序号时分配新值。转发程序如果重启，需恢复尚未确认的会话和数据。当前固件的串口帧仍由网关补齐此字段。
+3. 收到同一设备且匹配 `boot_id` 与 `seq` 的云端确认后，网关回发串口 `ACK <seq>\n`。状态 `stored` 表示已入库，`duplicate` 表示同一内容已入库。收到 MQTT 的 PUBACK 只表示 broker 收到了 MQTT 消息。
+4. 有已同步的 UTC 事件时间时附加带时区的 `occurred_at` 并在补传时保留原值。缺少同步时间时省略该字段，数据库使用首次收到消息的时间。
+
+```json
+{"device_id":"factory-node-01","boot_id":"test-boot-01","seq":1,"uptime_ms":500,"type":"environment","valid":3,"temp_mc":23750,"rh_mpercent":50300,"dust_mug_m3":0,"occurred_at":"2026-12-04T10:00:00Z"}
+```
+
+`valid` 的三个低位分别标记温度、湿度和粉尘。无效测点入库为 `NULL`。温度使用毫摄氏度，湿度使用千分之一相对湿度百分比，粉尘使用千分之一 µg/m³。烟感用 `type=smoke` 与布尔 `active`。刷卡用 `type=access`、十六进制 `card` 与 `direction=in|out`。
+
+数据库唯一键为设备、启动会话和消息序号。同一键发送不同内容会被拒绝。三类查询共用接口：
+
+```text
+GET /api/v1/workshops/workshop-01/events?kind=environment&start=2026-12-04T00:00:00Z&end=2026-12-05T00:00:00Z
+```
+
+`kind` 可选 `environment`、`smoke` 或 `access`。可加 `device_id` 和 `limit`。查询时间窗口含起点、不含终点，结果按事件时间升序排列，并用 `time_source` 标记设备时间或接收时间。结果超出条数限制时，缩小时间窗口继续查询。

@@ -8,6 +8,12 @@
 *.scvd
 JLinkLog.txt
 
+# Local cloud settings and dated deliveries
+/cloud/.env
+/cloud/.venv/
+__pycache__/
+/交付/
+
 # Machine-local project notes
 AGENTS.md
 CLAUDE.md
