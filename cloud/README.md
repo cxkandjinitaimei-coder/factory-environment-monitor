@@ -4,6 +4,21 @@
 
 ## 启动
 
+### Windows 本机运行
+
+已准备过本机运行环境时，双击本目录的 `start-windows.cmd` 即可启动服务并打开上位机。在本机使用的便携 MySQL、Mosquitto、日志和联调数据保存在 `%LOCALAPPDATA%\FactoryMonitorRuntime`。上位机使用 `127.0.0.1:8080`，MQTT 使用 `127.0.0.1:1883`，项目独立 MySQL 使用 `127.0.0.1:13306`。
+
+新电脑可在安装 Python 3.12+ 并准备好 MySQL 8.4 和 Mosquitto 2 Windows 便携版后，在本目录运行。Mosquitto 目录需同时包含其 `mosquitto_passwd.exe`。
+
+```powershell
+python -m pip install -r requirements.txt
+python start_windows.py --mysqld "C:\路径\bin\mysqld.exe" --mosquitto "C:\路径\mosquitto.exe"
+```
+
+启动器按用户目录中的项目配置初始化独立数据库，并写入同目录日志。再次运行会复用正在运行的同一套本机服务。Windows 本机模式默认只允许本机访问。需要连车间设备时，按下方 Compose 方式配置可达的 MQTT 主机和用户名、密码。
+
+### Docker Compose
+
 在准备好 Docker Desktop（或 Linux 上的 Docker Engine 与 Compose v2）后，从本目录启动。首次运行需要联网下载镜像和 Python 依赖。
 
 Windows PowerShell：
