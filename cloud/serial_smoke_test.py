@@ -13,7 +13,7 @@ from uuid import uuid4
 def run():
     master, slave = pty.openpty()
     tty.setraw(slave)
-    bridge = subprocess.Popen([sys.executable, "serial_gateway.py", os.ttyname(slave), "--baud", "9600"])
+    bridge = subprocess.Popen([sys.executable, "serial_gateway.py", os.ttyname(slave), "--baud", "9600", "--verbose"])
     boot = uuid4().hex
     frame = json.dumps({"device_id": "factory-node-01", "boot_id": boot, "seq": 1,
                         "uptime_ms": 450, "type": "smoke", "active": False}).encode()
@@ -22,7 +22,7 @@ def run():
     try:
         for _ in range(10):
             assert bridge.poll() is None, "serial gateway terminated"
-            os.write(master, frame + b"\n")
+            os.write(master, b"\n" + frame + b"\n")
             deadline = time.monotonic() + 2
             while time.monotonic() < deadline:
                 remaining = max(0, deadline - time.monotonic())
@@ -32,7 +32,7 @@ def run():
                 if expected in received.splitlines():
                     print("PASS: serial frame → LoRa gateway → MQTT → MySQL → serial ACK")
                     return
-        raise AssertionError("gateway did not return the session-specific ACK")
+        raise AssertionError(f"gateway did not return the session-specific ACK; read {len(received)} bytes")
     finally:
         bridge.terminate()
         bridge.wait(timeout=5)
