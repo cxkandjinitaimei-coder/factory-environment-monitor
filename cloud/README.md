@@ -32,7 +32,7 @@ docker compose exec -T -e API_URL=http://api:8000 ingest python smoke_test.py
 ## MQTT 网关接入
 
 1. 网关订阅 `factory/v1/devices/<device_id>/acks`，以 QoS 1 发布到 `factory/v1/devices/<device_id>/events`，关闭 retain。
-2. [网关](../gateway/README.md)原样转发终端 JSON。F407 每次上电生成一个 32 位十六进制 `boot_id`，同一待发事件的重试保持会话号、序号和内容。终端重启时启用新的会话号。
+2. [网关](../gateway/README.md)原样转发终端 JSON。F407 每次上电生成一个由 32 个十六进制字符组成的 `boot_id`，同一待发事件的重试保持会话号、序号和内容。终端重启时启用新的会话号。
 3. 收到同一设备的云端确认后，网关回发串口 `ACK <boot_id> <seq>\n`。状态 `stored` 表示已入库，`duplicate` 表示同一内容已入库。终端只接受匹配当前会话与待发序号的回执。MQTT 的 PUBACK 表示 broker 已收到消息。
 4. 有已同步的 UTC 事件时间时附加带时区的 `occurred_at` 并在补传时保留原值。缺少同步时间时省略该字段，数据库使用首次收到消息的时间。
 

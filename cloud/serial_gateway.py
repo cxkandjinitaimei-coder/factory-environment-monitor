@@ -57,6 +57,7 @@ def run(port: str, baud: int, device: str):
 
         client.on_connect = connect
         client.on_subscribe = subscribed
+        client.on_message = reply
         client.on_disconnect = lambda *args: ready.clear()
         client.connect_async(os.getenv("MQTT_HOST", "127.0.0.1"), int(os.getenv("MQTT_PORT", "1883")))
         client.loop_start()
